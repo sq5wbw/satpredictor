@@ -2183,12 +2183,13 @@ function tickerNext() {
     ticker.lastFact = i;
     return { b: facts[i][0], r: facts[i][1] };
   }
-  return msg;
+  return { ...msg, iss: true };
 }
 function tickerAppend() {
   const m = tickerNext(), tr = $('tkTrack');
   const s = document.createElement('span'); s.className = 'tk-item';
   const bb = document.createElement('b'); bb.textContent = m.b; s.append(bb, ' ' + m.r);
+  if (m.iss) s.dataset.k = m.b + '|' + m.r;   // komunikat o ISS – aktualizowany, gdy się zdezaktualizuje
   const d = document.createElement('span'); d.className = 'tk-sep';
   d.innerHTML = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5"/></svg>';   // fioletowy pierścień jak „°” w logo
   tr.append(s, d);
@@ -2196,7 +2197,7 @@ function tickerAppend() {
 function tickerFrame(ts) {
   ticker.raf = 0;
   const box = $('ticker'), tr = $('tkTrack');
-  if (box.hidden || !ticker.visible || document.hidden) { ticker.last = 0; return; }
+  if (box.hidden || !ticker.visible || document.hidden) { ticker.last = 0; ticker.chk = 0; return; }   // po wznowieniu od razu sprawdź aktualność
   const dt = ticker.last ? Math.min(100, ts - ticker.last) : 16; ticker.last = ts;
   ticker.x -= dt * 0.045;                                   // ok. 45 px/s
   // początek przelotu ISS: komunikaty jeszcze niewidoczne (za prawą krawędzią) są usuwane,
@@ -2204,6 +2205,14 @@ function tickerFrame(ts) {
   if (ts - (ticker.chk || 0) > 1000) {
     ticker.chk = ts;
     const m = issMessage(), over = !!m && m.b === T('tkNow')[0];
+    // komunikaty o ISS, które czekały na pasku (np. gdy karta była w tle albo pasek poza ekranem),
+    // mogą być już nieaktualne – podmień ich treść na bieżącą („Next ISS pass at 17:03” po 17:03 itd.)
+    if (m) {
+      const k = m.b + '|' + m.r;
+      for (const it of tr.querySelectorAll('.tk-item[data-k]')) if (it.dataset.k !== k) {
+        it.firstChild.textContent = m.b; it.lastChild.textContent = ' ' + m.r; it.dataset.k = k;
+      }
+    }
     if (over !== ticker.over) {
       ticker.over = over;
       const edge = box.getBoundingClientRect().right;
