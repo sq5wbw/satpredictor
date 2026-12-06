@@ -51,6 +51,7 @@ try { previous = parseTLE(await readFile(OUT, 'utf8')); } catch { /* pierwszy pr
 const note = (kind, msg) => console.log(`::${kind}::${msg.replace(/\r?\n/g, ' ')}`);
 const refused = [];   // serwer odpowiedział błędem HTTP – zasady CelesTrak: przestać pytać i dać znać człowiekowi
 const network = [];   // brak odpowiedzi (sieć, limit czasu) – zwykle chwilowe, dane zostają z poprzedniego razu
+const gone = [];      // CelesTrak nie ma już danych satelity (404 „No GP data found”) – do usunięcia z listy w index.html
 const problem = (who, r) => (r.status ? refused : network).push(`${who}: ${r.status ? `HTTP ${r.status}` : 'brak odpowiedzi'} ${r.text.slice(0, 160).trim()}`);
 let text = '';
 
@@ -82,6 +83,9 @@ if (group.status === 200 || onlyMissing) {
   for (const n of todo) {
     await sleep(2000);
     const r = await get(`${CELESTRAK}?CATNR=${n}&FORMAT=tle`);
+    // 404 „No GP data found”: CelesTrak nie ma danych tego satelity (zwykle spłonął w atmosferze) – to nie odmowa;
+    // ostrzeżenie i pytamy dalej o kolejne satelity (dla tego zostają dane z poprzedniego pobrania)
+    if (r.status === 404 && /no gp data/i.test(r.text)) { gone.push(n); continue; }
     if (r.status !== 200) { problem(`CelesTrak CATNR=${n}`, r); break; }   // pierwsza odmowa kończy dopytywanie
     text += '\n' + r.text;
   }
@@ -100,6 +104,7 @@ if (!result.length) { note('error', 'Brak jakichkolwiek danych TLE – plik bez 
 await writeFile(OUT, result.join('\n') + '\n');
 console.log(`Zapisano ${result.length}/${wanted.length} satelitów do ${OUT}.`);
 if (missing.length) note('warning', `Brak danych dla NORAD: ${missing.join(', ')}`);
+if (gone.length) note('warning', `CelesTrak nie ma już danych dla NORAD: ${gone.join(', ')} (satelita prawdopodobnie spłonął) – usuń go z listy SATS w index.html.`);
 // brak odpowiedzi: ostrzeżenie (dane z AMSAT i poprzedniego pobrania zostały zapisane), zadanie kończy się zielono
 for (const p of network) note('warning', `${p} – chwilowy problem z siecią, użyto danych AMSAT i poprzedniego pobrania.`);
 // odmowa HTTP: błąd – CelesTrak prosi, żeby wtedy przestać pytać i sprawdzić przyczynę (GitHub wyśle e-mail)
